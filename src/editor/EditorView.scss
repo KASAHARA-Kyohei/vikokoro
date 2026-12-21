@@ -74,25 +74,36 @@
   opacity: 0.72;
 }
 
-.node {
-  animation: nodeIn 160ms ease both;
+.node,
+.nodeInput {
   position: absolute;
   z-index: 2;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--branch-color, var(--border)) 48%, var(--border));
-  background: color-mix(in srgb, var(--branch-color, var(--surface)) 7%, var(--surface));
+  box-sizing: border-box;
+  // Total horizontal inset 50px, consistent with getNodeSize.
+  padding: 0 27px 0 19px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font: inherit;
+  line-height: 20px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scroll-margin: 24px;
+}
+
+.node {
+  --card-tone: var(--branch-color, var(--accent));
+  --card-tint: 10%;
+  animation: nodeIn 140ms ease;
+  border: 1px solid color-mix(in srgb, var(--card-tone) 48%, var(--border));
+  padding: 0 28px 0 20px;
+  background: color-mix(in srgb, var(--card-tone) var(--card-tint), var(--panel));
+  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
   display: flex;
   align-items: center;
-  padding: 0 30px 0 10px;
-  box-sizing: border-box;
   user-select: none;
-  cursor: default;
-  transition:
-    left 140ms ease,
-    top 140ms ease,
-    background 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
+  cursor: grab;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .branchTone-sky { --branch-color: #4b9fe8; }
@@ -107,40 +118,29 @@
 .nodeBranch::before {
   content: "";
   position: absolute;
-  left: 9px;
-  width: 4px;
-  height: 4px;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--branch-color, var(--muted));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--branch-color, var(--muted)) 14%, transparent);
+  background: var(--card-tone);
+}
+
+.nodeRoot,
+.nodeRootInput {
+  font-weight: 700;
+  text-align: center;
+  padding-inline: 23px;
 }
 
 .nodeRoot {
-  border-width: 2px;
-  border-color: color-mix(in srgb, var(--accent) 64%, var(--border));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--accentBg) 72%, var(--surface)), var(--surface));
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 13%, transparent);
+  --card-tint: 18%;
+  border: 2px solid color-mix(in srgb, var(--accent) 72%, var(--border));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-.nodeDirectionPickerOpen {
-  z-index: 12;
-}
-
-.nodeBranch .nodeText {
-  padding-left: 7px;
-}
-
-.nodeSelected,
-.nodeMultiSelected {
-  transform: translateY(-1px);
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent), transparent 72%),
-    0 8px 20px color-mix(in srgb, #000 15%, transparent);
-}
+.nodeDirectionPickerOpen { z-index: 12; }
 
 .connectorHandles {
   position: absolute;
@@ -155,7 +155,7 @@
   padding: 0;
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--accentBorder), var(--border) 35%);
-  background: var(--surface);
+  background: var(--panel);
   box-shadow: 0 1px 5px color-mix(in srgb, #000 24%, transparent);
   cursor: pointer;
   pointer-events: auto;
@@ -238,7 +238,8 @@
 }
 
 .node:hover {
-  background: color-mix(in srgb, var(--branch-color, var(--surfaceHover)) 11%, var(--surfaceHover));
+  --card-tint: 17%;
+  border-color: var(--card-tone);
 }
 
 .directionPicker {
@@ -246,6 +247,7 @@
   z-index: 20;
   left: 50%;
   top: 50%;
+  scroll-margin: 26px;
   width: 214px;
   height: 174px;
   transform: translate(-50%, -50%);
@@ -269,7 +271,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid color-mix(in srgb, var(--accentBorder) 42%, var(--border));
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  background: var(--panel);
   color: var(--text);
   box-shadow: 0 5px 16px color-mix(in srgb, #000 20%, transparent);
   cursor: pointer;
@@ -287,7 +289,7 @@
 .directionOption:hover,
 .directionOption:focus-visible {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accentBg) 66%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 20%, var(--panel));
   transform: translate(-50%, -50%) scale(1.09);
   outline: none;
 }
@@ -345,8 +347,6 @@
   padding: 12px;
   user-select: none;
   transition:
-    left 140ms ease,
-    top 140ms ease,
     border-color 120ms ease,
     box-shadow 120ms ease,
     transform 120ms ease;
@@ -396,50 +396,11 @@
   padding: 0;
 }
 
-.nodeColor-blue {
-  border-color: color-mix(in srgb, #3b82f6 56%, var(--border));
-  background: color-mix(in srgb, #3b82f6 14%, var(--surface));
-}
-
-.nodeColor-blue:hover {
-  background: color-mix(in srgb, #3b82f6 18%, var(--surfaceHover));
-}
-
-.nodeColor-green {
-  border-color: color-mix(in srgb, #22c55e 56%, var(--border));
-  background: color-mix(in srgb, #22c55e 14%, var(--surface));
-}
-
-.nodeColor-green:hover {
-  background: color-mix(in srgb, #22c55e 18%, var(--surfaceHover));
-}
-
-.nodeColor-yellow {
-  border-color: color-mix(in srgb, #f59e0b 56%, var(--border));
-  background: color-mix(in srgb, #f59e0b 16%, var(--surface));
-}
-
-.nodeColor-yellow:hover {
-  background: color-mix(in srgb, #f59e0b 21%, var(--surfaceHover));
-}
-
-.nodeColor-pink {
-  border-color: color-mix(in srgb, #ec4899 56%, var(--border));
-  background: color-mix(in srgb, #ec4899 14%, var(--surface));
-}
-
-.nodeColor-pink:hover {
-  background: color-mix(in srgb, #ec4899 18%, var(--surfaceHover));
-}
-
-.nodeColor-gray {
-  border-color: color-mix(in srgb, #94a3b8 60%, var(--border));
-  background: color-mix(in srgb, #94a3b8 20%, var(--surface));
-}
-
-.nodeColor-gray:hover {
-  background: color-mix(in srgb, #94a3b8 25%, var(--surfaceHover));
-}
+.nodeColor-blue { --card-tone: #3b82f6; }
+.nodeColor-green { --card-tone: #22c55e; }
+.nodeColor-yellow { --card-tone: #f59e0b; }
+.nodeColor-pink { --card-tone: #ec4899; }
+.nodeColor-gray { --card-tone: #94a3b8; }
 
 .nodeColor-gray .nodeText {
   color: color-mix(in srgb, var(--muted), var(--text) 35%);
@@ -454,7 +415,7 @@
 
 .nodeMatchActive {
   border-color: var(--accentBorder);
-  background: color-mix(in srgb, var(--accentBg), var(--surface) 60%);
+  background: color-mix(in srgb, var(--accent) 25%, var(--panel));
 }
 
 .nodeText {
@@ -478,7 +439,7 @@
   padding: 0 5px;
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--accentBorder), var(--border) 45%);
-  background: color-mix(in srgb, var(--accentBg), var(--surface) 35%);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
   color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 10px;
@@ -499,8 +460,9 @@
 
 .nodeNoteBadge {
   position: absolute;
-  right: 8px;
-  bottom: 7px;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 18px;
   height: 18px;
   border-radius: 6px;
@@ -521,15 +483,15 @@
 
 .nodeFoldButton {
   position: absolute;
-  right: -10px;
-  top: -10px;
+  right: 7px;
+  top: -12px;
   z-index: 3;
   min-width: 22px;
   height: 20px;
   padding: 0 5px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: var(--surfaceHover);
+  background: var(--panel);
   color: var(--muted);
   font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   cursor: pointer;
@@ -547,50 +509,32 @@
 .nodeFoldButtonCollapsed {
   color: var(--text);
   border-color: var(--accentBorder);
-  background: color-mix(in srgb, var(--accentBg), var(--surface) 35%);
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel));
 }
 
-.nodeSelected {
-  border: 2px solid var(--accent);
-  box-shadow: var(--shadowNodeSelected);
-}
-
-.nodeMultiSelected {
-  outline: 2px solid color-mix(in srgb, var(--accent), transparent 35%);
-  outline-offset: 2px;
+.nodeSelected, .nodeMultiSelected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accentBg);
 }
 
 .nodeDragging {
-  transition: none;
+  z-index: 4;
   cursor: grabbing;
 }
 
-.nodeEditing {
-  opacity: 0.35;
-}
-
-.nodeEditing .nodeText {
-  visibility: hidden;
-}
+.nodeEditing { visibility: hidden; }
 
 .nodeInput {
-  position: absolute;
-  z-index: 2;
-  box-sizing: border-box;
-  border-radius: 999px;
-  border: 2px solid var(--accent);
-  background: var(--inputBg);
-  color: var(--text);
-  font: inherit;
-  line-height: 20px;
-  padding: 7px 30px 7px 10px;
+  z-index: 5;
+  background: var(--panel);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accentBg);
   outline: none;
   overflow: hidden;
-  overflow-wrap: anywhere;
   resize: none;
-  white-space: pre-wrap;
-  transition: left 140ms ease, top 140ms ease, background 120ms ease;
 }
+
+.nodeInput::placeholder { color: var(--muted); }
 
 .selectionMarquee {
   position: absolute;

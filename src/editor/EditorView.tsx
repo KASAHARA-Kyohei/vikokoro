@@ -11,7 +11,6 @@ import {
 import type { EditorEnterEvent } from "./domain/editorEnter";
 import { collectSubtreeNodeIds, computeSnapAdjustment, moveNodePositions } from "./domain/freeLayout";
 import {
-  computeCenteredScrollFromRects,
   computeInitialScrollForRoot,
   isUsableViewportSize,
   shouldFollowCursor,
@@ -25,7 +24,6 @@ import type {
   Mode,
   Node,
   NodeId,
-  Viewport,
 } from "./types";
 import type { AppLanguage } from "../hooks/useAppPreferences";
 import "./EditorView.scss";
@@ -36,10 +34,11 @@ import {
   STICKY_NOTE_HEIGHT,
   STICKY_NOTE_WIDTH,
 } from "./layout";
-import type { NodePosition, NodeSize } from "./layout";
+import type { LayoutResult, NodePosition, NodeSize } from "./layout";
 
 type Props = {
   doc: DocumentState;
+  baseLayout: LayoutResult;
   sourceDoc: DocumentState;
   mode: Mode;
   disabled: boolean;
@@ -48,7 +47,6 @@ type Props = {
   panGestureActive: boolean;
   viewSessionKey: string;
   centerRootOnInitialView: boolean;
-  centerCursorRequest: number;
   canvasLabel: string;
   emptyRootLabel: string;
   directionPickerLabel: string;
@@ -91,7 +89,7 @@ type Props = {
   onChangeText: (text: string) => void;
   onEnterCommit: () => void;
   onEsc: () => void;
-  onViewportChange: (viewport: Viewport) => void;
+  onTabChild: () => void;
 };
 
 type ExitingNode = { node: Node; pos: NodePosition; size: NodeSize };
@@ -132,6 +130,7 @@ function getJumpHintState(
 
 export function EditorView({
   doc,
+  baseLayout,
   sourceDoc,
   mode,
   disabled,
@@ -140,7 +139,6 @@ export function EditorView({
   panGestureActive,
   viewSessionKey,
   centerRootOnInitialView,
-  centerCursorRequest,
   canvasLabel,
   emptyRootLabel,
   directionPickerLabel,
@@ -179,7 +177,7 @@ export function EditorView({
   onChangeText,
   onEnterCommit,
   onEsc,
-  onViewportChange,
+  onTabChild,
 }: Props) {
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
   const [stickyDragPreview, setStickyDragPreview] = useState<StickyDragPreview | null>(null);
@@ -197,7 +195,10 @@ export function EditorView({
       ),
     };
   }, [doc, dragPreview]);
-  const layout = useMemo(() => computeLayout(previewDoc), [previewDoc]);
+  const layout = useMemo(
+    () => previewDoc === doc ? baseLayout : computeLayout(previewDoc),
+    [baseLayout, doc, previewDoc],
+  );
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const editorEnterStateRef = useRef(createEditorEnterState());
@@ -230,7 +231,7 @@ export function EditorView({
   const cursorPos = layout.positions[doc.cursorId];
   const cursorNode = doc.nodes[doc.cursorId];
   const cursorSize = cursorNode ? layout.sizes[cursorNode.id] : undefined;
-  const rootEditorPaddingY = cursorNode && cursorSize && cursorNode.id === doc.rootId
+  const editorPaddingY = cursorNode && cursorSize
     ? getNodeEditorPaddingY(cursorNode, cursorSize)
     : undefined;
   const rootPoint = layout.positions[doc.rootId];
@@ -293,7 +294,7 @@ export function EditorView({
     if (disabled) return;
     if (mode !== "insert") return;
     const id = requestAnimationFrame(() => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.select();
     });
     return () => cancelAnimationFrame(id);
@@ -310,35 +311,20 @@ export function EditorView({
     const root = canvasRef.current;
     if (!root) return;
     const el = root.querySelector<HTMLElement>(`[data-node-id="${doc.cursorId}"]`);
-    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [doc.cursorId]);
 
-  useEffect(() => {
-    if (centerCursorRequest === 0) return;
-    const frame = requestAnimationFrame(() => {
-      const viewport = viewportRef.current;
-      const root = canvasRef.current;
-      if (!viewport || !root) return;
-      const element = root.querySelector<HTMLElement>(
-        `[data-node-id="${doc.cursorId}"]`,
-      );
-      if (!element) return;
-      const scroll = computeCenteredScrollFromRects(
-        { x: viewport.scrollLeft, y: viewport.scrollTop },
-        element.getBoundingClientRect(),
-        viewport.getBoundingClientRect(),
-      );
-      viewport.scrollLeft = scroll.x;
-      viewport.scrollTop = scroll.y;
-      onViewportChange({
-        x: viewport.scrollLeft,
-        y: viewport.scrollTop,
-        zoom,
-        initialized: true,
-      });
+  useLayoutEffect(() => {
+    if (mode !== "insert" || !initialViewPositionedRef.current) return;
+    inputRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [mode, cursorSize?.width, cursorSize?.height, doc.cursorId]);
+
+  useLayoutEffect(() => {
+    if (!directionPickerNodeId) return;
+    canvasRef.current?.querySelector(".directionPicker")?.scrollIntoView?.({
+      block: "nearest", inline: "nearest",
     });
-    return () => cancelAnimationFrame(frame);
-  }, [centerCursorRequest, doc.cursorId, onViewportChange, viewportRef, zoom]);
+  }, [directionPickerNodeId]);
 
   useEffect(() => {
     const prevNodes = prevNodesRef.current;
@@ -512,8 +498,8 @@ export function EditorView({
       window.removeEventListener("mouseup", handleMouseUp);
       setDragPreview(null);
       if (moved) {
-        onSelectionChange(new Set(moveIds));
         onSelectNode(nodeId);
+        onSelectionChange(new Set(moveIds));
         onMoveNodes(moveIds, latestDx, latestDy);
         return;
       }
@@ -521,11 +507,12 @@ export function EditorView({
         const next = new Set(selectedNodeIds);
         if (next.has(nodeId)) next.delete(nodeId);
         else next.add(nodeId);
+        if (next.size) onSelectNode(next.has(nodeId) ? nodeId : [...next][0]);
         onSelectionChange(next);
       } else {
+        onSelectNode(nodeId);
         onSelectionChange(new Set([nodeId]));
       }
-      onSelectNode(nodeId);
     };
 
     window.addEventListener("mousemove", handleMouseMove, { passive: false });
@@ -667,6 +654,12 @@ export function EditorView({
           "editorCanvas" + (stickyPlacementActive ? " editorCanvasStickyPlacement" : "")
         }
         aria-label={canvasLabel}
+        onMouseDownCapture={event => {
+          if (disabled || mode !== "insert" || event.button !== 0 || event.target === inputRef.current) return;
+          onEnterCommit();
+          const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-node-id]") : null;
+          if (target?.dataset.nodeId) onSelectNode(target.dataset.nodeId);
+        }}
         onMouseDown={beginMarqueeSelection}
         onDoubleClick={(event) => {
           if (event.target !== event.currentTarget || interactionDisabled) return;
@@ -729,7 +722,9 @@ export function EditorView({
           const isCollapsible = collapsibleNodeIds.has(node.id);
           const isCollapsed = collapsedNodeIds.has(node.id);
           const hiddenCount = hiddenDescendantCounts[node.id] ?? 0;
-          const isMultiSelected = (selectionPreview ?? selectedNodeIds).has(node.id);
+          const selection = selectionPreview ?? selectedNodeIds;
+          const isMultiSelected = selection.has(node.id);
+          const showCursor = isCursor && !selectedEdgeKey && !selectedCustomLinkId && !selectedStickyNoteId;
           const branchTone = branchToneForNode(sourceDoc, node.id);
           const pickerOpen = directionPickerNodeId === node.id;
           const selectedEdgeEndpoint =
@@ -754,8 +749,8 @@ export function EditorView({
                 (branchTone ? ` branchTone-${branchTone}` : "") +
                 (pickerOpen ? " nodeDirectionPickerOpen" : "") +
                 (node.color ? ` nodeColor-${node.color}` : "") +
-                (isCursor ? " nodeSelected" : "") +
-                (isMultiSelected ? " nodeMultiSelected" : "") +
+                (showCursor ? " nodeSelected" : "") +
+                (isMultiSelected && (selection.size > 1 || selectionPreview) ? " nodeMultiSelected" : "") +
                 (dragPreview?.nodeIds.includes(node.id) ? " nodeDragging" : "") +
                 (mode === "insert" && isCursor ? " nodeEditing" : "") +
                 (isMatch ? " nodeMatch" : "") +
@@ -1063,7 +1058,8 @@ export function EditorView({
         {!disabled && mode === "insert" && cursorPos && cursorNode ? (
           <textarea
             ref={inputRef}
-            className="nodeInput"
+            className={"nodeInput" + (cursorNode.id === doc.rootId ? " nodeRootInput" : "")}
+            aria-label={cursorNode.id === doc.rootId ? emptyRootLabel : language === "ja" ? "ノードの内容" : "Node text"}
             rows={1}
             placeholder={cursorNode.id === doc.rootId ? emptyRootLabel : undefined}
             value={cursorNode.text}
@@ -1126,8 +1122,10 @@ export function EditorView({
               }
 
               if (e.key === "Tab") {
+                if (e.nativeEvent.isComposing || editorEnterStateRef.current.phase === "composing") return;
                 e.preventDefault();
                 e.stopPropagation();
+                if (!e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.repeat) onTabChild();
               }
             }}
             style={{
@@ -1135,8 +1133,8 @@ export function EditorView({
               top: cursorPos.y,
               width: layout.sizes[cursorNode.id]?.width,
               height: layout.sizes[cursorNode.id]?.height,
-              paddingTop: rootEditorPaddingY,
-              paddingBottom: rootEditorPaddingY,
+              paddingTop: editorPaddingY,
+              paddingBottom: editorPaddingY,
             }}
           />
         ) : null}

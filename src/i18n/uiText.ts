@@ -24,7 +24,7 @@ export const APP_TEXT = {
       insert: "入力中: Enterで確定 · Tabで子ノード · Escで取消",
       direction: "方向を選択: Q/W/E/A/D/Z/X/C · Escで取消",
       sticky: "付箋を配置中: 空白をダブルクリックで配置 · Escで取消",
-      selected: "選択中: 近くの操作バーで追加・編集 · ?で全操作",
+      selected: "Tab で子を追加 · Enter で兄弟を追加 · ? でヘルプ",
     },
     canvas: {
       label: "マインドマップキャンバス",
@@ -115,7 +115,7 @@ export const APP_TEXT = {
       insert: "Insert mode: Enter to commit · Tab for child · Esc to cancel",
       direction: "Choose a direction: Q/W/E/A/D/Z/X/C · Esc to cancel",
       sticky: "Placing a sticky note: double-click blank space · Esc to cancel",
-      selected: "Selected: use the nearby toolbar to add or edit · ? for all shortcuts",
+      selected: "Tab adds a child · Enter adds a sibling · ? for help",
     },
     canvas: {
       label: "Mind map canvas",

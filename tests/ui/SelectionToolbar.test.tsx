@@ -11,7 +11,6 @@ describe("SelectionToolbar", () => {
     render(
       <SelectionToolbar
         language="ja"
-        position={{ left: 0, top: 0 }}
         multiCount={1}
         isRoot={false}
         menuOpen={false}

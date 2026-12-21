@@ -4,13 +4,14 @@ import type { Viewport } from "../editor/types";
 import {
   computeFitViewport,
   hasSavedViewport,
+  scrollAfterResize,
+  zoomAroundPoint,
   type ViewportBounds,
 } from "../editor/domain/viewport";
 
-type ViewState = { zoom: number };
-
 type Params = {
   activeDocId: string;
+  hydrated: boolean;
   mode: "normal" | "insert";
   disabled: boolean;
   viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -20,6 +21,7 @@ type Params = {
 
 export function useZoomPan({
   activeDocId,
+  hydrated,
   mode,
   disabled,
   viewportRef,
@@ -28,7 +30,7 @@ export function useZoomPan({
 }: Params) {
   const [spaceDown, setSpaceDown] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
-  const [viewByDocId, setViewByDocId] = useState<Record<string, ViewState>>({});
+  const zoom = initialViewport.zoom;
 
   const panStartRef = useRef<{
     x: number;
@@ -37,18 +39,7 @@ export function useZoomPan({
     scrollTop: number;
   } | null>(null);
 
-  const pendingZoomAnchorRef = useRef<{
-    docId: string;
-    worldX: number;
-    worldY: number;
-    mouseX: number;
-    mouseY: number;
-    zoom: number;
-  } | null>(null);
   const scrollPersistTimerRef = useRef<number | null>(null);
-  const restoringViewportRef = useRef(false);
-  const zoom = (viewByDocId[activeDocId] ?? { zoom: 1 }).zoom;
-
   const clearScrollPersistTimer = useCallback(() => {
     if (scrollPersistTimerRef.current === null) return;
     window.clearTimeout(scrollPersistTimerRef.current);
@@ -67,7 +58,6 @@ export function useZoomPan({
   }, [onViewportChange, viewportRef, zoom]);
 
   const onViewportScroll = useCallback(() => {
-    if (restoringViewportRef.current) return;
     clearScrollPersistTimer();
     scrollPersistTimerRef.current = window.setTimeout(() => {
       scrollPersistTimerRef.current = null;
@@ -75,47 +65,41 @@ export function useZoomPan({
     }, 180);
   }, [clearScrollPersistTimer, persistCurrentViewport]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     clearScrollPersistTimer();
-    setViewByDocId((current) => {
-      if (current[activeDocId]) return current;
-      return { ...current, [activeDocId]: { zoom: initialViewport.zoom } };
-    });
-    window.requestAnimationFrame(() => {
-      if (!hasSavedViewport(initialViewport)) return;
-      const viewport = viewportRef.current;
-      if (!viewport) return;
-      restoringViewportRef.current = true;
-      viewport.scrollLeft = initialViewport.x;
-      viewport.scrollTop = initialViewport.y;
-      window.requestAnimationFrame(() => {
-        restoringViewportRef.current = false;
-      });
-    });
-  // Restore only when switching documents; continuous viewport updates must not reset scroll.
+    const viewport = viewportRef.current;
+    if (!viewport || !hasSavedViewport(initialViewport)) return;
+    // Restore after the scaled canvas has its new size, never on ordinary scroll updates.
+    viewport.scrollLeft = initialViewport.x;
+    viewport.scrollTop = initialViewport.y;
+    return clearScrollPersistTimer;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDocId, clearScrollPersistTimer]);
-
-  useEffect(() => clearScrollPersistTimer, [clearScrollPersistTimer]);
+  }, [activeDocId, hydrated, zoom, viewportRef, clearScrollPersistTimer]);
 
   useLayoutEffect(() => {
-    const pending = pendingZoomAnchorRef.current;
-    if (!pending) return;
-    if (pending.docId !== activeDocId) return;
     const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    viewport.scrollLeft = pending.worldX * pending.zoom - pending.mouseX;
-    viewport.scrollTop = pending.worldY * pending.zoom - pending.mouseY;
-    pendingZoomAnchorRef.current = null;
-  }, [activeDocId, viewportRef, zoom]);
-
-  useEffect(() => {
-    if (!spaceDown && isPanning) {
-      setIsPanning(false);
-      panStartRef.current = null;
-    }
-  }, [isPanning, spaceDown]);
+    if (!viewport || typeof ResizeObserver === "undefined") return;
+    let previous = { width: viewport.clientWidth, height: viewport.clientHeight };
+    const observer = new ResizeObserver(() => {
+      const next = { width: viewport.clientWidth, height: viewport.clientHeight };
+      if (!next.width || !next.height || (previous.width === next.width && previous.height === next.height)) return;
+      const selected = viewport.querySelector(".nodeInput, .nodeSelected, .stickyNoteSelected");
+      const rect = selected?.getBoundingClientRect();
+      const frame = viewport.getBoundingClientRect();
+      const scroll = { x: viewport.scrollLeft, y: viewport.scrollTop };
+      const position = scrollAfterResize(scroll, previous, next, rect && {
+        x: rect.left - frame.left + scroll.x,
+        y: rect.top - frame.top + scroll.y,
+        width: rect.width,
+        height: rect.height,
+      });
+      previous = next;
+      viewport.scrollLeft = position.x;
+      viewport.scrollTop = position.y;
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [hydrated, viewportRef]);
 
   useEffect(() => {
     if (!disabled) return;
@@ -137,6 +121,7 @@ export function useZoomPan({
       if (disabled) return;
       if (mode !== "normal") return;
       if (event.code !== "Space") return;
+      if (event.target instanceof Element && event.target.closest("button, summary, textarea, input")) return;
       event.preventDefault();
       setSpaceDown(true);
     };
@@ -172,10 +157,9 @@ export function useZoomPan({
   const panGestureActive = spaceDown || isPanning;
 
   const onViewportMouseDown = (event: React.MouseEvent) => {
-    viewportRef.current?.focus();
-
-    if (disabled) return;
-    if (mode !== "normal") return;
+    if (disabled || mode !== "normal") return;
+    if (event.target instanceof Element && event.target.closest("textarea, input, button")) return;
+    viewportRef.current?.focus({ preventScroll: true });
     if (!spaceDown && event.button !== 1) return;
     if (event.button !== 0 && event.button !== 1) return;
 
@@ -211,73 +195,50 @@ export function useZoomPan({
       panStartRef.current = null;
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("blur", handleMouseUp);
     };
 
     window.addEventListener("mousemove", handleMouseMove, { passive: false });
     window.addEventListener("mouseup", handleMouseUp);
+    window.addEventListener("blur", handleMouseUp);
   };
 
-  const onViewportWheel = (event: React.WheelEvent) => {
-    if (disabled) return;
-    if (!event.ctrlKey) return;
+  const applyViewport = useCallback((next: Viewport) => {
+    clearScrollPersistTimer();
     const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    event.preventDefault();
-
-    const rect = viewport.getBoundingClientRect();
-    const mouseX = event.clientX - rect.left;
-    const mouseY = event.clientY - rect.top;
-    const worldX = (viewport.scrollLeft + mouseX) / zoom;
-    const worldY = (viewport.scrollTop + mouseY) / zoom;
-    const factor = Math.exp(-event.deltaY * 0.002);
-    const nextZoom = clamp(zoom * factor, 0.5, 2);
-
-    pendingZoomAnchorRef.current = {
-      docId: activeDocId,
-      worldX,
-      worldY,
-      mouseX,
-      mouseY,
-      zoom: nextZoom,
-    };
-    onViewportChange({
-      x: Math.max(0, worldX * nextZoom - mouseX),
-      y: Math.max(0, worldY * nextZoom - mouseY),
-      zoom: nextZoom,
-      initialized: true,
-    });
-
-    setViewByDocId((current) => ({
-      ...current,
-      [activeDocId]: { zoom: nextZoom },
-    }));
-  };
-
-  const setZoom = useCallback((nextZoom: number) => {
-    const viewport = viewportRef.current;
-    const clamped = clamp(nextZoom, 0.5, 2);
-    setViewByDocId((current) => ({ ...current, [activeDocId]: { zoom: clamped } }));
-    onViewportChange({
-      x: viewport?.scrollLeft ?? initialViewport.x,
-      y: viewport?.scrollTop ?? initialViewport.y,
-      zoom: clamped,
-      initialized: true,
-    });
-  }, [activeDocId, initialViewport.x, initialViewport.y, onViewportChange, viewportRef]);
-
-  const applyViewport = useCallback((nextViewport: Viewport) => {
-    setViewByDocId((current) => ({
-      ...current,
-      [activeDocId]: { zoom: nextViewport.zoom },
-    }));
-    const viewport = viewportRef.current;
-    if (viewport) {
-      viewport.scrollLeft = nextViewport.x;
-      viewport.scrollTop = nextViewport.y;
+    if (viewport && next.zoom === zoom) {
+      viewport.scrollLeft = next.x;
+      viewport.scrollTop = next.y;
     }
-    onViewportChange(nextViewport);
-  }, [activeDocId, onViewportChange, viewportRef]);
+    onViewportChange(next);
+  }, [clearScrollPersistTimer, onViewportChange, viewportRef, zoom]);
+
+  const setZoom = useCallback((value: number, anchor?: { x: number; y: number }) => {
+    const viewport = viewportRef.current;
+    const nextZoom = clamp(value, 0.5, 2);
+    if (!viewport || nextZoom === zoom) return;
+    applyViewport(zoomAroundPoint(
+      { x: viewport.scrollLeft, y: viewport.scrollTop },
+      anchor ?? { x: viewport.clientWidth / 2, y: viewport.clientHeight / 2 },
+      zoom,
+      nextZoom,
+    ));
+  }, [applyViewport, viewportRef, zoom]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || disabled) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const rect = viewport.getBoundingClientRect();
+      setZoom(zoom * Math.exp(-event.deltaY * 0.002), {
+        x: event.clientX - rect.left, y: event.clientY - rect.top,
+      });
+    };
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", onWheel);
+  }, [disabled, hydrated, setZoom, viewportRef, zoom]);
 
   const fitToWorldBounds = useCallback((bounds: ViewportBounds) => {
     const viewport = viewportRef.current;
@@ -307,7 +268,6 @@ export function useZoomPan({
     panGestureActive,
     viewportClassName,
     onViewportMouseDown,
-    onViewportWheel,
     onViewportScroll,
     zoomIn: () => setZoom(zoom * 1.15),
     zoomOut: () => setZoom(zoom / 1.15),

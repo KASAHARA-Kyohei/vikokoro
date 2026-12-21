@@ -13,123 +13,149 @@
 }
 
 .editorViewport {
-  --canvas-background: color-mix(in srgb, var(--panel), #c9b98f 7%);
+  --canvas-background: var(--bg);
   position: relative;
   flex: 1;
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
   outline: none;
   background-color: var(--canvas-background);
-  background-image:
-    radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--accentBg), transparent 78%) 0, transparent 34%),
-    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--muted), transparent 82%) 1px, transparent 0);
-  background-size: 100% 100%, 22px 22px;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--muted) 17%, transparent) 0.8px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-.canvasToolbar {
-  min-height: 38px;
+.workspaceHeader,
+.canvasToolbar,
+.historyActions,
+.canvasToolbarPrimary,
+.headerActions,
+.brand,
+.viewActionGroup,
+.zoomControls {
   display: flex;
   align-items: center;
+  gap: 4px;
+}
+
+.workspaceHeader,
+.canvasToolbar {
+  flex: none;
   justify-content: space-between;
   gap: 12px;
-  padding: 5px 10px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--divider);
-  background: color-mix(in srgb, var(--panel), #d9cdaa 8%);
+}
+
+.workspaceHeader {
+  height: 50px;
+  background: var(--panel2);
+}
+
+.brand {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  padding-right: 14px;
+  gap: 8px;
+  border-right: 1px solid var(--border);
+}
+
+.brand svg { color: var(--accent); }
+
+.canvasToolbar {
+  height: 46px;
+  background: var(--panel);
+}
+
+.historyActions {
+  border-right: 1px solid var(--border);
+  margin-right: 6px;
+  padding-right: 10px;
+  gap: 0;
+}
+
+.canvasToolbar button,
+.headerActions button,
+.viewMenu summary {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvasToolbar button:hover:not(:disabled),
+.headerActions button:hover:not(:disabled),
+.viewMenu summary:hover,
+.viewMenu[open] summary {
+  background: var(--surfaceHover);
+}
+
+.canvasToolbar button:disabled,
+.headerActions button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.canvasToolbar .accentAction {
+  background: var(--accentBg);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 0 11px;
+}
+
+.canvasToolbar .accentAction:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .canvasToolbarHint {
   color: var(--muted);
   font-size: 11px;
-  letter-spacing: 0.02em;
+  text-align: center;
+  flex: 1;
 }
 
-.operationNotice {
-  position: fixed;
-  right: 16px;
-  bottom: 46px;
-  z-index: 20;
-  max-width: min(420px, calc(100vw - 32px));
-  padding: 8px 12px;
+.zoomControls {
+  gap: 0;
+  margin-left: 6px;
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--surface), transparent 4%);
-  color: var(--text);
-  box-shadow: 0 8px 24px color-mix(in srgb, #000, transparent 78%);
-  font-size: 12px;
-}
-
-.canvasToolbarPrimary,
-.canvasToolbarRight,
-.zoomControls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.zoomControls {
-  gap: 2px;
+  border-radius: 8px;
 }
 
 .zoomControls button {
-  min-width: 36px;
-  height: 36px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.zoomControls button:first-child { border-radius: 7px 0 0 7px; }
-.zoomControls button:last-child { border-radius: 0 7px 7px 0; }
-
-.statusRetryButton {
-  border: 0;
+  height: 30px;
+  min-width: 30px;
   padding: 0;
-  background: transparent;
-  color: var(--dangerText, var(--text));
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
-.viewActionButton {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
+.zoomControls button:nth-child(2) {
+  min-width: 50px;
 }
 
-.viewActionIcon {
-  min-width: 36px;
-  padding: 0;
-  font-size: 18px;
-}
-
-.viewActionGroup {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.viewMenu { display: none; position: relative; }
+.viewMenu { position: relative; }
 .viewMenu summary {
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 11px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  padding: 0 10px;
   background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
   list-style: none;
 }
+
 .viewMenu summary::-webkit-details-marker { display: none; }
 .viewMenuPanel {
   position: absolute;
@@ -145,17 +171,53 @@
   background: var(--panel);
   box-shadow: var(--shadowPanel);
 }
-.viewMenuPanel button {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
+
+.viewMenuPanel button { justify-content: flex-start; }
+
+@media (max-width: 1030px) {
+  .viewActionGroup .actionLabel { display: none; }
 }
-.viewMenuPanel button:hover { background: var(--surfaceHover); }
+
+@media (max-width: 850px) {
+  .canvasToolbarHint, .selectionToolbar .actionLabel { display: none; }
+  .workspaceHeader, .canvasToolbar { padding: 0 9px; gap: 6px; }
+}
+
+@media (max-width: 740px) {
+  .viewActionGroup .fitLabel { display: none; }
+  .canvasToolbarPrimary, .viewActionGroup { gap: 1px; }
+  .canvasToolbar button { padding-inline: 6px; }
+}
+
+@media (max-width: 660px) {
+  .canvasToolbar { height: auto; flex-wrap: wrap; justify-content: center; padding-block: 5px; }
+  .brand span { display: none; }
+}
+
+.operationNotice {
+  position: fixed;
+  right: 16px;
+  bottom: 46px;
+  z-index: 20;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px color-mix(in srgb, #000, transparent 78%);
+  font-size: 12px;
+}
+
+.statusRetryButton {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--dangerText, var(--text));
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 .persistenceBanner {
   display: flex;
@@ -177,15 +239,6 @@
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
-}
-
-.viewActionButton:hover:not(:disabled) {
-  background: var(--surfaceHover);
-}
-
-.viewActionButton:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .organizeButton,
@@ -299,26 +352,11 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 6px 10px;
-  background: var(--statusBg);
+  background: var(--panel2);
   border-top: 1px solid var(--divider);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.35;
-}
-
-@media (max-width: 900px) {
-  .canvasToolbarHint,
-  .viewActionGroup { display: none; }
-  .viewMenu { display: block; }
-}
-
-@media (max-width: 720px) {
-  .canvasToolbar {
-    padding: 4px 6px;
-  }
-  .statusBar {
-    min-height: 42px;
-  }
 }
 
 .statusLeft,
@@ -333,7 +371,6 @@
 }
 
 .statusRight {
-  flex: 1;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 6px 10px;

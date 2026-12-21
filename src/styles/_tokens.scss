@@ -6,12 +6,13 @@
 
 :root,
 :root[data-theme="dark"] {
-  --bg: #0b0d12;
-  --panel: #121622;
-  --panel2: #0f1320;
+  color-scheme: dark;
+  --bg: #141823;
+  --panel: #1b2130;
+  --panel2: #181d2a;
   --text: #e7e9ee;
   --muted: #a8afc2;
-  --accent: #6ea8fe;
+  --accent: #8cbbff;
   --edge: rgba(180, 200, 255, 0.35);
   --edgeSelected: rgba(110, 168, 254, 0.85);
 
@@ -41,6 +42,7 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg: #f7f8fb;
   --panel: #ffffff;
   --panel2: #f1f3f8;
@@ -76,6 +78,7 @@
 }
 
 :root[data-theme="ivory"] {
+  color-scheme: light;
   --bg: #fcfaf5;
   --panel: #fffdf8;
   --panel2: #f7f2e9;
