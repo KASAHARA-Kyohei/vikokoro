@@ -4,6 +4,20 @@
 
 vikokoro is a local-first mind map for quickly writing, navigating, and arranging ideas with Vim-style controls. It is built with Tauri v2, React, and TypeScript.
 
+## Download
+
+Open the latest version on [GitHub Releases](https://github.com/KASAHARA-Kyohei/vikokoro/releases) and choose one installer under **Assets**.
+
+| Platform | Filename ending |
+| --- | --- |
+| macOS · Apple Silicon | `_aarch64.dmg` |
+| macOS · Intel | `_x64.dmg` |
+| Windows · x64 | `_x64-setup.exe` / `_x64_en-US.msi` |
+| Ubuntu / Debian · x64 | `_amd64.deb` |
+| Fedora · x64 | `.x86_64.rpm` |
+
+The first release has no developer certificate signatures or Apple notarization. Your OS may display a warning. Compare the installer’s SHA-256 digest with `SHA256SUMS.txt`. [Release process (Japanese)](docs/RELEASING.md)
+
 ## Highlights
 
 - Eight-direction branches from any node: press `a`, then choose `q/w/e/a/d/z/x/c`
