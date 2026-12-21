@@ -9,13 +9,13 @@ import { useFoldChord } from "./app/keyboard/useFoldChord";
 import type { AppCommandDefinition, AppCommandId } from "./app/commands/AppCommandDefinition";
 import { useEditorUiSession } from "./app/session/useEditorUiSession";
 import { EditorView } from "./editor/EditorView";
-import { computeLayout, STICKY_NOTE_HEIGHT, STICKY_NOTE_WIDTH } from "./editor/layout";
+import { computeLayout } from "./editor/layout";
 import { findSpatialNeighbor } from "./editor/domain/spatialNavigation";
 import { TabBar } from "./editor/TabBar";
 import { canCreateCustomLink } from "./editor/domain/customLinks";
 import { makeEdgeKey } from "./editor/domain/edgeAnchors";
 import { resolveDirectionPickerKey } from "./editor/domain/branchDirections";
-import { hasSavedViewport } from "./editor/domain/viewport";
+import { computeFitViewport, hasSavedViewport } from "./editor/domain/viewport";
 import { generateId } from "./editor/domain/id";
 import { createInitialAppState, editorReducer } from "./editor/state";
 import type {
@@ -54,6 +54,8 @@ import { NodeMemoModal } from "./ui/modals/NodeMemoModal";
 import { SearchModal } from "./ui/modals/SearchModal";
 import { SettingsModal } from "./ui/modals/SettingsModal";
 import { OnboardingGuide, type OnboardingStage } from "./ui/OnboardingGuide";
+import { Icon } from "./ui/Icon";
+import { MarkdownMenu } from "./ui/MarkdownMenu";
 import { SelectionToolbar } from "./ui/SelectionToolbar";
 import { Dialog } from "./ui/Dialog";
 import { clamp } from "./utils/number";
@@ -67,16 +69,11 @@ function App() {
   const [windowCloseError, setWindowCloseError] = useState<string | null>(null);
   const { reset: resetDeleteChord, consumeD: consumeDeleteChord } = useDeleteChord();
   const { reset: resetFoldChord, consume: consumeFoldChord } = useFoldChord();
-  const [centerCursorRequest, setCenterCursorRequest] = useState(0);
   const [directionPickerNodeId, setDirectionPickerNodeId] = useState<NodeId | null>(null);
   const [operationNotice, setOperationNotice] = useState<string | null>(null);
   const [onboardingComplete, setOnboardingComplete] = useState(
     () => window.localStorage.getItem("vikokoro.onboarding.v1") === "complete",
   );
-  const [selectionToolbarPosition, setSelectionToolbarPosition] = useState<{
-    left: number;
-    top: number;
-  } | null>(null);
   const [selectionToolbarMenuOpen, setSelectionToolbarMenuOpen] = useState(false);
   const [dismissedPersistenceNotice, setDismissedPersistenceNotice] = useState(false);
   const operationNoticeTimerRef = useRef<number | null>(null);
@@ -138,31 +135,7 @@ function App() {
     [activeDoc, visibleProjection.state],
   );
   const visibleLayout = useMemo(() => computeLayout(visibleDoc), [visibleDoc]);
-  const visibleBounds = useMemo(() => {
-    const entries = Object.keys(visibleLayout.positions)
-      .map((nodeId) => {
-        const position = visibleLayout.positions[nodeId];
-        const size = visibleLayout.sizes[nodeId];
-        return position && size
-          ? { left: position.x, top: position.y, right: position.x + size.width, bottom: position.y + size.height }
-          : null;
-      })
-      .filter((entry): entry is { left: number; top: number; right: number; bottom: number } => Boolean(entry));
-    for (const note of Object.values(visibleDoc.stickyNotes ?? {})) {
-      entries.push({
-        left: note.position.x,
-        top: note.position.y,
-        right: note.position.x + STICKY_NOTE_WIDTH,
-        bottom: note.position.y + STICKY_NOTE_HEIGHT,
-      });
-    }
-    if (entries.length === 0) return null;
-    const left = Math.min(...entries.map((entry) => entry.left));
-    const top = Math.min(...entries.map((entry) => entry.top));
-    const right = Math.max(...entries.map((entry) => entry.right));
-    const bottom = Math.max(...entries.map((entry) => entry.bottom));
-    return { x: left, y: top, width: right - left, height: bottom - top };
-  }, [visibleDoc.stickyNotes, visibleLayout]);
+  const visibleBounds = visibleLayout.bounds;
   const collapsibleNodeIds = useMemo(() => {
     const ids = new Set<NodeId>();
     for (const nodeId of visibleProjection.visibleNodeIds) {
@@ -182,7 +155,10 @@ function App() {
     [activeDoc, state.focusRootId],
   );
   const closeConfirmOpen = state.closeConfirmDocId !== null;
-  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<NodeId>>(new Set());
+  const selectedNodeIds = useMemo(
+    () => new Set(activeDoc.selection.cardIds.filter(id => visibleDoc.nodes[id])),
+    [activeDoc.selection.cardIds, visibleDoc.nodes],
+  );
   const [organizePreview, setOrganizePreview] = useState<OrganizePreview | null>(null);
   const thoughtOrganizer = useMemo(() => createMockThoughtOrganizer(), []);
   const appCommands = useMemo<Record<AppCommandId, AppCommandDefinition>>(() => ({
@@ -259,15 +235,14 @@ function App() {
 
   const applySelection = useCallback((cardIds: Iterable<NodeId>) => {
     const nextIds = [...cardIds].filter((id) => activeDoc.nodes[id]);
-    setSelectedNodeIds(new Set(nextIds));
     dispatch({
       type: "setSelection",
       selection: {
         cardIds: nextIds,
-        lastEditedCardId: activeDoc.selection?.lastEditedCardId ?? activeDoc.cursorId,
+        lastEditedCardId: activeDoc.selection.lastEditedCardId ?? activeDoc.cursorId,
       },
     });
-  }, [activeDoc.cursorId, activeDoc.nodes, activeDoc.selection?.lastEditedCardId]);
+  }, [activeDoc.cursorId, activeDoc.nodes, activeDoc.selection.lastEditedCardId]);
   const [selectedEdgeKey, setSelectedEdgeKey] = useState<string | null>(null);
   const [selectedCustomLinkId, setSelectedCustomLinkId] = useState<string | null>(null);
   const [selectedStickyNoteId, setSelectedStickyNoteId] = useState<string | null>(null);
@@ -309,6 +284,7 @@ function App() {
   );
 
   const zoomPan = useZoomPan({
+    hydrated: state.hydrated,
     activeDocId: state.workspace.activeDocId,
     mode: state.mode,
     disabled:
@@ -330,16 +306,14 @@ function App() {
     const size = visibleLayout.sizes[activeDoc.cursorId];
     if (!position || !size) return;
     zoomPan.centerOnWorldBounds({ x: position.x, y: position.y, width: size.width, height: size.height });
-    showOperationNotice("選択ノードを中央に表示しました");
-  }, [activeDoc.cursorId, showOperationNotice, visibleLayout, zoomPan]);
+  }, [activeDoc.cursorId, visibleLayout, zoomPan]);
 
   const centerRootNode = useCallback(() => {
     const position = visibleLayout.positions[visibleDoc.rootId];
     const size = visibleLayout.sizes[visibleDoc.rootId];
     if (!position || !size) return;
     zoomPan.centerOnWorldBounds({ x: position.x, y: position.y, width: size.width, height: size.height });
-    showOperationNotice("ルートを中央に表示しました");
-  }, [showOperationNotice, visibleDoc.rootId, visibleLayout, zoomPan]);
+  }, [visibleDoc.rootId, visibleLayout, zoomPan]);
 
   useEffect(() => {
     setSelectedEdgeKey(null);
@@ -377,15 +351,10 @@ function App() {
       setSelectedEdgeKey(null);
       setSelectedCustomLinkId(null);
       setSelectedStickyNoteId(null);
-      showOperationNotice("子ノードを作成中…");
       dispatch({ type: "addChildInDirectionAndInsert", parentId, direction });
     },
-    [applySelection, showOperationNotice],
+    [applySelection],
   );
-
-  useEffect(() => {
-    setSelectedNodeIds(new Set(activeDoc.selection?.cardIds ?? []));
-  }, [activeDoc.selection]);
 
   useEffect(() => {
     if (!selectedEdgeKey) return;
@@ -865,7 +834,7 @@ function App() {
   const rootNode = activeDoc.nodes[activeDoc.rootId];
   const onboardingStage: OnboardingStage | null = onboardingComplete
     ? null
-    : state.mode === "insert" || !rootNode?.text.trim()
+    : (state.mode === "insert" && activeDoc.cursorId === activeDoc.rootId) || !rootNode?.text.trim()
       ? "topic"
       : rootNode.childrenIds.length === 0
         ? "branch"
@@ -877,55 +846,17 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const auxiliarySelection = selectedStickyNoteId ?? selectedCustomLinkId ?? selectedEdgeKey;
-    if (
-      (selectedNodeIds.size === 0 && !auxiliarySelection) ||
-      state.mode !== "normal" ||
-      directionPickerNodeId
-    ) {
-      setSelectionToolbarPosition(null);
-      setSelectionToolbarMenuOpen(false);
-      return;
-    }
-    const updatePosition = () => {
-      const viewport = viewportRef.current;
-      const nodeId = selectedNodeIds.has(activeDoc.cursorId)
-        ? activeDoc.cursorId
-        : [...selectedNodeIds][0];
-      const candidates = viewport?.querySelectorAll<HTMLElement>(
-        "[data-node-id], [data-sticky-note-id], [data-custom-link-id], [data-edge-key]",
-      );
-      const target = [...(candidates ?? [])].find((element) =>
-        (nodeId && element.dataset.nodeId === nodeId) ||
-        (selectedStickyNoteId && element.dataset.stickyNoteId === selectedStickyNoteId) ||
-        (selectedCustomLinkId && element.dataset.customLinkId === selectedCustomLinkId) ||
-        (selectedEdgeKey && element.dataset.edgeKey === selectedEdgeKey),
-      );
-      if (!target) return setSelectionToolbarPosition(null);
-      const rect = target.getBoundingClientRect();
-      setSelectionToolbarPosition({
-        left: Math.max(8, Math.min(window.innerWidth - 260, rect.left + rect.width / 2 - 112)),
-        top: Math.max(8, rect.top - 48),
-      });
-    };
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    const viewport = viewportRef.current;
-    viewport?.addEventListener("scroll", updatePosition);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      viewport?.removeEventListener("scroll", updatePosition);
-    };
-  }, [
-    directionPickerNodeId,
-    selectedCustomLinkId,
-    selectedEdgeKey,
-    selectedNodeIds,
-    selectedStickyNoteId,
-    activeDoc.cursorId,
-    state.mode,
-    zoomPan.zoom,
-  ]);
+    setSelectionToolbarMenuOpen(false);
+  }, [activeDoc.cursorId, activeDoc.selection, state.mode, directionPickerNodeId]);
+
+  function finishEditing() {
+    dispatch({ type: "commitInsert" });
+  }
+
+  function startChild() {
+    finishEditing();
+    dispatch({ type: "addChildAndInsert" });
+  }
 
   useEffect(() => {
     if (saveStatus === "error") {
@@ -942,6 +873,8 @@ function App() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!state.hydrated) return;
+      if (event.target instanceof Element && event.target.closest("button, summary")
+        && (event.key === "Enter" || event.key === " ")) return;
 
       const commandLayerActive =
         state.mode === "normal" &&
@@ -1004,12 +937,11 @@ function App() {
         event.preventDefault();
         const viewport = viewportRef.current;
         if (!viewport) return;
-        const layout = computeLayout(visibleDoc);
         dispatch({
           type: "addChildAtPosition",
           point: {
-            x: (viewport.scrollLeft + viewport.clientWidth / 2) / zoomPan.zoom - layout.offset.x,
-            y: (viewport.scrollTop + viewport.clientHeight / 2) / zoomPan.zoom - layout.offset.y,
+            x: (viewport.scrollLeft + viewport.clientWidth / 2) / zoomPan.zoom - visibleLayout.offset.x,
+            y: (viewport.scrollTop + viewport.clientHeight / 2) / zoomPan.zoom - visibleLayout.offset.y,
           },
         });
         return;
@@ -1026,7 +958,7 @@ function App() {
         const foldAction = consumeFoldChord(event.key);
         if (foldAction) {
           event.preventDefault();
-          if (foldAction === "center") setCenterCursorRequest((current) => current + 1);
+          if (foldAction === "center") centerSelectedNode();
           if (foldAction === "toggle") dispatch({ type: "toggleNodeCollapsed" });
           if (foldAction === "collapse") dispatch({ type: "collapseNode" });
           if (foldAction === "expand") dispatch({ type: "expandNode" });
@@ -1151,8 +1083,7 @@ function App() {
           dispatch({ type: "moveNodes", nodeIds: selected, dx, dy });
         },
         moveCursorVisual: (direction) => {
-          const layout = computeLayout(visibleDoc);
-          const nodeId = findSpatialNeighbor(layout, visibleDoc.cursorId, direction);
+          const nodeId = findSpatialNeighbor(visibleLayout, visibleDoc.cursorId, direction);
           if (nodeId) dispatch({ type: "selectNode", nodeId });
         },
         runAppCommand,
@@ -1168,6 +1099,7 @@ function App() {
     closeJump,
     consumeDeleteChord,
     consumeFoldChord,
+    centerSelectedNode,
     createChildInDirection,
     dispatch,
     helpOpen,
@@ -1205,6 +1137,7 @@ function App() {
     selectedNodeIds,
     activeDoc,
     visibleDoc,
+    visibleLayout,
     zoomPan.zoom,
   ]);
 
@@ -1218,74 +1151,154 @@ function App() {
 
   return (
     <div className="appRoot">
-      <TabBar
-        tabs={state.workspace.tabs}
-        activeDocId={state.workspace.activeDocId}
-        documents={state.workspace.documents}
-        mode={state.mode}
-        disabled={closeConfirmOpen || nodeMemoOpen}
-        onSelect={(docId) => dispatch({ type: "setActiveDoc", docId })}
-        onNew={() => dispatch({ type: "createDoc" })}
-        onRequestClose={(docId) => dispatch({ type: "requestCloseDoc", docId })}
-        language={language}
-      />
+      <header className="workspaceHeader">
+        <div className="brand">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path d="M5 13h4c5 0 3-8 8-8h4M9 13c5 0 3 8 8 8h4" stroke="currentColor" strokeWidth="2.4" />
+            <circle cx="5" cy="13" r="4" fill="currentColor" />
+            <circle cx="21" cy="5" r="3.5" fill="#28b6a4" />
+            <circle cx="21" cy="21" r="3.5" fill="#e6a644" />
+          </svg>
+          <span>vikokoro</span>
+        </div>
+        <TabBar
+          tabs={state.workspace.tabs}
+          activeDocId={state.workspace.activeDocId}
+          documents={state.workspace.documents}
+          disabled={closeConfirmOpen || nodeMemoOpen}
+          onSelect={docId => {
+            finishEditing();
+            dispatch({ type: "setActiveDoc", docId });
+          }}
+          onNew={() => {
+            finishEditing();
+            dispatch({ type: "createDoc" });
+          }}
+          onRequestClose={docId => {
+            finishEditing();
+            dispatch({ type: "requestCloseDoc", docId });
+          }}
+          language={language}
+        />
+        <div className="headerActions">
+          <button type="button" title={text.palette.searchTitle}
+            aria-label={text.palette.searchTitle} onClick={() => {
+              finishEditing();
+              setSearchOpen(true);
+            }}>
+            <Icon name="search" />{text.palette.searchTitle}
+          </button>
+          <MarkdownMenu
+            doc={activeDoc}
+            language={language}
+            disabled={!!state.noteEditOrigin || !!state.stickyEditOrigin}
+            onImport={imported => {
+              const canvas = viewportRef.current;
+              const { bounds } = computeLayout(imported);
+              const viewport = canvas && bounds
+                ? computeFitViewport(bounds, { width: canvas.clientWidth, height: canvas.clientHeight }, 1, 48, 1)
+                : imported.viewport;
+              finishEditing();
+              dispatch({ type: "createDoc", imported: { ...imported, viewport } });
+            }}
+            onError={showOperationNotice}
+          />
+        </div>
+      </header>
       <div className="canvasToolbar" role="toolbar" aria-label={text.canvas.label}>
         <div className="canvasToolbarPrimary">
-          <button
-            type="button"
-            className="viewActionButton viewActionIcon"
-            aria-label={text.canvas.undo}
-            title={text.canvas.undo}
-            disabled={!appCommands.undo.isEnabled}
-            onClick={appCommands.undo.run}
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            className="viewActionButton viewActionIcon"
-            aria-label={text.canvas.redo}
-            title={text.canvas.redo}
-            disabled={!appCommands.redo.isEnabled}
-            onClick={appCommands.redo.run}
-          >
-            ↷
-          </button>
+          <div className="historyActions">
+            <button type="button" aria-label={text.canvas.undo} title={text.canvas.undo}
+              disabled={!appCommands.undo.isEnabled} onClick={appCommands.undo.run}>
+              <Icon name="undo" />
+            </button>
+            <button type="button" aria-label={text.canvas.redo} title={text.canvas.redo}
+              disabled={!appCommands.redo.isEnabled} onClick={appCommands.redo.run}>
+              <Icon name="redo" />
+            </button>
+          </div>
+          {state.mode === "insert" ? (
+            <>
+              <button type="button" className="accentAction" onClick={finishEditing}>
+                <Icon name="check" />{language === "ja" ? "確定" : "Done"}
+              </button>
+              <button type="button" onClick={startChild}>
+                <Icon name="plus" />{language === "ja" ? "子を追加" : "Add child"}
+              </button>
+              <button type="button" onClick={() => dispatch({ type: "cancelInsert" })}>
+                <Icon name="close" />{language === "ja" ? "取消" : "Cancel"}
+              </button>
+            </>
+          ) : directionPickerNodeId ? (
+            <button type="button" onClick={() => setDirectionPickerNodeId(null)}>
+              <Icon name="close" />{language === "ja" ? "方向選択を終了" : "Cancel direction"}
+            </button>
+          ) : (
+            <SelectionToolbar
+              language={language}
+              multiCount={selectedNodeIds.size}
+              isRoot={activeDoc.cursorId === activeDoc.rootId}
+              menuOpen={selectionToolbarMenuOpen}
+              kind={selectedStickyNoteId ? "sticky" : selectedCustomLinkId ? "link" : selectedEdgeKey ? "edge" : "nodes"}
+              onAddChild={() => {
+                setDirectionPickerNodeId(activeDoc.cursorId);
+                setSelectionToolbarMenuOpen(false);
+              }}
+              onAddSibling={() => dispatch({ type: "addSiblingAndInsert" })}
+              onEdit={() => dispatch({ type: "enterInsert" })}
+              onToggleMenu={() => setSelectionToolbarMenuOpen((open) => !open)}
+              onMemo={() => {
+                dispatch({ type: "beginNoteEdit" });
+                setNodeMemoOpen(true);
+              }}
+              onColor={() => setNodeColorOpen(true)}
+              onDuplicate={() => dispatch({
+                type: "duplicateNodes", nodeIds: selectedNodeIds.size ? [...selectedNodeIds] : [activeDoc.cursorId],
+              })}
+              onToggleCollapse={() => dispatch({ type: "toggleNodeCollapsed" })}
+              onFocus={() => dispatch({ type: "enterFocus" })}
+              onEditAuxiliary={selectedStickyNoteId ? () => {
+                setEditingStickyNoteId(selectedStickyNoteId);
+                dispatch({ type: "beginStickyEdit" });
+              } : undefined}
+              onAutoAnchor={selectedEdgeKey ? () => dispatch({ type: "resetEdgeAnchors", edgeKey: selectedEdgeKey }) : undefined}
+              onDelete={() => {
+                if (selectedStickyNoteId) {
+                  dispatch({ type: "deleteStickyNote", noteId: selectedStickyNoteId });
+                  setSelectedStickyNoteId(null);
+                  return;
+                }
+                if (selectedCustomLinkId) {
+                  dispatch({ type: "deleteCustomLink", linkId: selectedCustomLinkId });
+                  setSelectedCustomLinkId(null);
+                  return;
+                }
+                dispatch({ type: "deleteNodes", nodeIds: selectedNodeIds.size ? [...selectedNodeIds] : [activeDoc.cursorId] });
+              }}
+            />
+          )}
         </div>
-        <div className="canvasToolbarRight">
-          <details className="viewMenu">
-            <summary>{text.canvas.view}</summary>
-            <div className="viewMenuPanel">
-              <button type="button" onClick={centerSelectedNode}>{text.canvas.centerSelected}</button>
-              <button type="button" onClick={centerRootNode}>{text.canvas.centerRoot}</button>
-              <button type="button" disabled={!visibleBounds} onClick={() => visibleBounds && zoomPan.fitToWorldBounds(visibleBounds)}>{text.canvas.fit}</button>
-              <button type="button" onClick={zoomPan.zoomOut}>{text.canvas.zoomOut}</button>
-              <button type="button" onClick={zoomPan.resetZoom}>{Math.round(zoomPan.zoom * 100)}%</button>
-              <button type="button" onClick={zoomPan.zoomIn}>{text.canvas.zoomIn}</button>
-            </div>
-          </details>
-          <div className="viewActionGroup" aria-label={text.canvas.view}>
-          <button type="button" className="viewActionButton" onClick={centerSelectedNode}>
-            {text.canvas.centerSelected}
+        <div className="viewActionGroup" role="group" aria-label={text.canvas.view}>
+          <button type="button" onClick={() => dispatch({ type: "autoLayout", scope: "all" })}
+            disabled={state.mode === "insert" || Object.keys(activeDoc.nodes).length < 2}
+            title={text.palette.layoutAllTitle} aria-label={text.palette.layoutAllTitle}>
+            <Icon name="layout" /><span className="actionLabel">{language === "ja" ? "自動整列" : "Auto-layout"}</span>
           </button>
-          <button type="button" className="viewActionButton" onClick={centerRootNode}>
-            {text.canvas.centerRoot}
+          <button type="button" onClick={centerSelectedNode} title={text.canvas.centerSelected} aria-label={text.canvas.centerSelected}>
+            <Icon name="target" /><span className="actionLabel">{text.canvas.centerSelected}</span>
           </button>
-          <button
-            type="button"
-            className="viewActionButton"
-            disabled={!visibleBounds}
-            onClick={() => visibleBounds && zoomPan.fitToWorldBounds(visibleBounds)}
-          >
-            {text.canvas.fit}
+          <button type="button" onClick={centerRootNode} title={text.canvas.centerRoot} aria-label={text.canvas.centerRoot}>
+            <Icon name="root" /><span className="actionLabel">{text.canvas.centerRoot}</span>
           </button>
-          <div className="zoomControls" role="group" aria-label={text.canvas.view}>
-            <button type="button" onClick={zoomPan.zoomOut} aria-label={text.canvas.zoomOut}>−</button>
-            <button type="button" onClick={zoomPan.resetZoom} aria-label={text.canvas.resetZoom}>{Math.round(zoomPan.zoom * 100)}%</button>
-            <button type="button" onClick={zoomPan.zoomIn} aria-label={text.canvas.zoomIn}>＋</button>
+          <button type="button" disabled={!visibleBounds} onClick={() => visibleBounds && zoomPan.fitToWorldBounds(visibleBounds)}
+            aria-label={text.canvas.fit} title={text.canvas.fit}>
+            <Icon name="fit" /><span className="fitLabel">{text.canvas.fit}</span>
+          </button>
+          <div className="zoomControls">
+            <button type="button" onClick={zoomPan.zoomOut} disabled={zoomPan.zoom <= 0.5} title={text.canvas.zoomOut} aria-label={text.canvas.zoomOut}><Icon name="minus" size={15} /></button>
+            <button type="button" onClick={zoomPan.resetZoom} title={text.canvas.resetZoom} aria-label={text.canvas.resetZoom}>{Math.round(zoomPan.zoom * 100)}%</button>
+            <button type="button" onClick={zoomPan.zoomIn} disabled={zoomPan.zoom >= 2} title={text.canvas.zoomIn} aria-label={text.canvas.zoomIn}><Icon name="plus" size={15} /></button>
           </div>
-          </div>
-          <span className="canvasToolbarHint" aria-live="polite">{contextualHint}</span>
         </div>
       </div>
       {(recoveredFromBackup || loadIssue) && !dismissedPersistenceNotice ? (
@@ -1320,49 +1333,6 @@ function App() {
         <div className="operationNotice" role="status" aria-live="polite">
           {operationNotice}
         </div>
-      ) : null}
-      {selectionToolbarPosition ? (
-        <SelectionToolbar
-          language={language}
-          position={selectionToolbarPosition}
-          multiCount={selectedNodeIds.size}
-          isRoot={activeDoc.cursorId === activeDoc.rootId}
-          menuOpen={selectionToolbarMenuOpen}
-          kind={selectedStickyNoteId ? "sticky" : selectedCustomLinkId ? "link" : selectedEdgeKey ? "edge" : "nodes"}
-          onAddChild={() => {
-            setDirectionPickerNodeId(activeDoc.cursorId);
-            setSelectionToolbarMenuOpen(false);
-          }}
-          onAddSibling={() => dispatch({ type: "addSiblingAndInsert" })}
-          onEdit={() => dispatch({ type: "enterInsert" })}
-          onToggleMenu={() => setSelectionToolbarMenuOpen((open) => !open)}
-          onMemo={() => {
-            dispatch({ type: "beginNoteEdit" });
-            setNodeMemoOpen(true);
-          }}
-          onColor={() => setNodeColorOpen(true)}
-          onDuplicate={appCommands.duplicateSelection.run}
-          onToggleCollapse={() => dispatch({ type: "toggleNodeCollapsed" })}
-          onFocus={() => dispatch({ type: "enterFocus" })}
-          onEditAuxiliary={selectedStickyNoteId ? () => {
-            setEditingStickyNoteId(selectedStickyNoteId);
-            dispatch({ type: "beginStickyEdit" });
-          } : undefined}
-          onAutoAnchor={selectedEdgeKey ? () => dispatch({ type: "resetEdgeAnchors", edgeKey: selectedEdgeKey }) : undefined}
-          onDelete={() => {
-            if (selectedStickyNoteId) {
-              dispatch({ type: "deleteStickyNote", noteId: selectedStickyNoteId });
-              setSelectedStickyNoteId(null);
-              return;
-            }
-            if (selectedCustomLinkId) {
-              dispatch({ type: "deleteCustomLink", linkId: selectedCustomLinkId });
-              setSelectedCustomLinkId(null);
-              return;
-            }
-            appCommands.deleteSelection.run();
-          }}
-        />
       ) : null}
       {organizePreview ? (
         <aside className="organizePreview" aria-label="AI整理案のプレビュー">
@@ -1421,7 +1391,6 @@ function App() {
         className={zoomPan.viewportClassName}
         ref={viewportRef}
         onMouseDown={zoomPan.onViewportMouseDown}
-        onWheel={zoomPan.onViewportWheel}
         onScroll={zoomPan.onViewportScroll}
         role="tree"
         aria-label={text.canvas.label}
@@ -1430,7 +1399,9 @@ function App() {
         tabIndex={0}
       >
         <EditorView
+          key={activeDoc.id}
           doc={visibleProjection.state}
+          baseLayout={visibleLayout}
           sourceDoc={activeDoc}
           mode={state.mode}
           disabled={
@@ -1449,7 +1420,6 @@ function App() {
           panGestureActive={zoomPan.panGestureActive}
           viewSessionKey={`${state.workspace.activeDocId}:${visibleProjection.state.rootId}`}
           centerRootOnInitialView={!hasSavedViewport(activeDoc.viewport)}
-          centerCursorRequest={centerCursorRequest}
           canvasLabel={text.canvas.label}
           emptyRootLabel={text.canvas.emptyRoot}
           directionPickerLabel={text.hints.direction}
@@ -1479,6 +1449,7 @@ function App() {
             dispatch({ type: "enterInsert" });
           }}
           onSelectionChange={(nodeIds) => {
+            if (nodeIds.size === 1) dispatch({ type: "selectNode", nodeId: [...nodeIds][0] });
             setSelectedEdgeKey(null);
             setSelectedCustomLinkId(null);
             setSelectedStickyNoteId(null);
@@ -1538,11 +1509,11 @@ function App() {
             dispatch({ type: "toggleNodeCollapsed", nodeId })
           }
           onChangeText={(nodeText) => dispatch({ type: "setCursorText", text: nodeText })}
-          onEnterCommit={() => dispatch({ type: "commitInsert" })}
+          onEnterCommit={finishEditing}
+          onTabChild={startChild}
           onEsc={() => dispatch({ type: "cancelInsert" })}
-          onViewportChange={persistViewport}
         />
-        {onboardingStage ? (
+        {onboardingStage && !directionPickerNodeId ? (
           <OnboardingGuide
             language={language}
             stage={onboardingStage}
@@ -1710,7 +1681,6 @@ function App() {
             {activeTabIndex + 1}/{state.workspace.tabs.length}
           </span>
           <span className="statusDot">•</span>
-          <span className="statusLabel">{text.status.save}</span>
           {saveStatus === "error" ? (
             <button
               type="button"
@@ -1740,6 +1710,7 @@ function App() {
             </>
           ) : null}
         </div>
+        <span className="canvasToolbarHint" aria-live="polite">{contextualHint}</span>
         <div className="statusRight">
           <button
             type="button"

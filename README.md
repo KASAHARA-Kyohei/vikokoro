@@ -26,7 +26,11 @@ There is no direct external AI API connection. The current boundary is intended 
 
 In Normal mode, `h/j/k/l` moves to the nearest visible node on screen left/down/up/right, including nodes outside the current viewport. Arrow keys keep hierarchy navigation: `←/↓/↑/→` move to the parent/next sibling/previous sibling/child. Shift+HJKL and Alt+HJKL keep their existing editing and nudge actions.
 
-The toolbar shows context-sensitive hints for Normal, Insert, direction-picker, and sticky-note placement modes. Viewport changes are persisted per document, and a failed save can be retried from the status bar.
+The toolbar keeps editing and view controls above the canvas. While editing, Tab commits the text and adds a child. The status bar shows shortcut hints when space allows. Viewport changes are persisted per document, and a failed save can be retried from the status bar.
+
+## Markdown
+
+Use **Markdown** in the toolbar to export the entire active tab as a `.md` file or import a UTF-8 `.md` or `.markdown` file into a new tab. A single leading H1 becomes the root. Otherwise the filename becomes the root. Headings and nested lists form branches. Quotes and prose become notes on the preceding node. Line breaks use `<br>`. Positions, colors, folding, sticky notes and custom links are omitted.
 
 ## Development
 

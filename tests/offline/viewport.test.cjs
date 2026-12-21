@@ -106,3 +106,27 @@ test("computeFitViewport fits the map within the viewport and preserves its cent
   assert.equal(viewport.y, 204);
   assert.equal(viewport.initialized, true);
 });
+
+test("zoom keeps the same world point at the center or pointer", () => {
+  const { zoomAroundPoint } = require("../../.tmp-tests/src/editor/domain/viewport.js");
+  const start = { x: 1800, y: 1600 };
+  for (const anchor of [{ x: 360, y: 200 }, { x: 47, y: 113 }]) {
+    const next = zoomAroundPoint(start, anchor, 1, 1.5);
+    assert.equal((next.x + anchor.x) / next.zoom, start.x + anchor.x);
+    assert.equal((next.y + anchor.y) / next.zoom, start.y + anchor.y);
+    assert.deepEqual(zoomAroundPoint(next, anchor, 1.5, 1), { ...start, zoom: 1, initialized: true });
+  }
+});
+
+test("resize preserves a visible card without snapping to a panned-away selection", () => {
+  const { scrollAfterResize } = require("../../.tmp-tests/src/editor/domain/viewport.js");
+  const oldSize = { width: 1280, height: 580 };
+  const newSize = { width: 720, height: 380 };
+  const start = { x: 100, y: 30 };
+  const selected = { x: 1100, y: 540, width: 180, height: 34 };
+  const next = scrollAfterResize(start, oldSize, newSize, selected);
+  assert.equal(next.x + newSize.width, selected.x + selected.width + 20);
+  assert.equal(next.y + newSize.height, selected.y + selected.height + 20);
+  assert.deepEqual(scrollAfterResize(start, oldSize, newSize, { ...selected, x: 1700, y: 700 }),
+    { x: 380, y: 130 });
+});

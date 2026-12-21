@@ -20,7 +20,9 @@ export const PADDING_X = 48;
 export const PADDING_Y = 48;
 export const CANVAS_ORIGIN_X = 2048;
 export const CANVAS_ORIGIN_Y = 2048;
-const NODE_PADDING_X = 40;
+// Match .node and .nodeInput horizontal insets, including their borders.
+const NODE_PADDING_X = 50;
+const NODE_RADIUS = 10;
 const NODE_PADDING_Y = 14;
 const NODE_LINE_HEIGHT = 20;
 
@@ -28,6 +30,7 @@ export type NodePosition = CanvasPoint & { depth: number };
 export type NodeSize = { width: number; height: number };
 
 export type LayoutResult = {
+  bounds: (CanvasPoint & NodeSize) | null;
   positions: Record<NodeId, NodePosition>;
   sizes: Record<NodeId, NodeSize>;
   contentWidth: number;
@@ -42,7 +45,10 @@ function estimateCharacterWidth(character: string): number {
   if (character === "\t") return 28;
   if (character === " ") return 4;
   if (/[\u0000-\u007f]/.test(character)) {
-    return /[MWmw@#%&]/.test(character) ? 10 : 7;
+    if (/[Wm@%]/.test(character)) return 14;
+    if (/[A-Zw#&]/.test(character)) return 10;
+    if (/[ijl.,:;'!|]/.test(character)) return 5;
+    return 8;
   }
   return 14;
 }
@@ -125,24 +131,20 @@ export function getNodeSizes(
   );
 }
 
-function getDocumentNodeSizes(
-  doc: Pick<DocumentState, "rootId" | "nodes"> & { cardSizes?: DocumentState["cardSizes"] },
-) {
-  const measured = getNodeSizes(doc.nodes);
-  return Object.fromEntries(
-    Object.entries(measured).map(([id, size]) => {
-      const resolved = doc.cardSizes?.[id] ?? size;
-      return [
-        id,
-        id === doc.rootId
-          ? {
-              width: Math.max(ROOT_MIN_SIZE.width, resolved.width),
-              height: Math.max(ROOT_MIN_SIZE.height, resolved.height),
-            }
-          : resolved,
-      ];
-    }),
-  );
+type SizedDocument = Pick<DocumentState, "rootId" | "nodes"> & { cardSizes?: DocumentState["cardSizes"] };
+
+export function getDocumentNodeSize(doc: SizedDocument, id: NodeId): NodeSize {
+  const measured = getNodeSize(doc.nodes[id]);
+  const saved = doc.cardSizes?.[id];
+  const minimum = id === doc.rootId ? ROOT_MIN_SIZE : DEFAULT_NODE_SIZE;
+  return {
+    width: Math.max(minimum.width, measured.width, saved?.width ?? 0),
+    height: Math.max(minimum.height, measured.height, saved?.height ?? 0),
+  };
+}
+
+export function getDocumentNodeSizes(doc: SizedDocument): Record<NodeId, NodeSize> {
+  return Object.fromEntries(Object.keys(doc.nodes).map(id => [id, getDocumentNodeSize(doc, id)]));
 }
 
 function collectDepths(
@@ -385,11 +387,13 @@ export function sanitizeNodePositions(
   doc: DirectionalLayoutDocument,
   input: Record<NodeId, CanvasPoint> | undefined,
 ): Record<NodeId, CanvasPoint> {
-  const fallback = computeTreePositions(doc);
+  let fallback: Record<NodeId, CanvasPoint> | undefined;
   const result: Record<NodeId, CanvasPoint> = {};
   for (const nodeId of Object.keys(doc.nodes)) {
     const point = input?.[nodeId];
-    const resolved = isFiniteCanvasPoint(point) ? point : fallback[nodeId] ?? { x: 0, y: 0 };
+    const resolved = isFiniteCanvasPoint(point)
+      ? point
+      : (fallback ??= computeTreePositions(doc))[nodeId] ?? { x: 0, y: 0 };
     result[nodeId] = { x: resolved.x, y: resolved.y };
   }
   return result;
@@ -402,6 +406,7 @@ export function computeLayout(doc: DocumentState): LayoutResult {
   const ids = Object.keys(doc.nodes).filter((id) => source[id]);
   if (ids.length === 0) {
     return {
+      bounds: null,
       positions: {},
       sizes: {},
       contentWidth: PADDING_X * 2,
@@ -441,6 +446,7 @@ export function computeLayout(doc: DocumentState): LayoutResult {
   }
 
   return {
+    bounds: { x: minX + offset.x, y: minY + offset.y, width: maxX - minX, height: maxY - minY },
     positions,
     sizes,
     contentWidth: Math.max(
@@ -635,7 +641,7 @@ export function computeEdgePaths(
   for (const [id, sides] of portsByNode) {
     const node = layout.positions[id];
     const size = layout.sizes[id] ?? DEFAULT_NODE_SIZE;
-    const radius = Math.min(size.width, size.height) / 2;
+    const radius = Math.min(NODE_RADIUS, size.width / 2, size.height / 2);
     for (const [side, ports] of sides) {
       const normal = anchorVector(side);
       const axis = normal.x === 0 ? "x" : "y";

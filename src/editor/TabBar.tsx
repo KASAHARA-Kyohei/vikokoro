@@ -1,13 +1,14 @@
-import type { DocId, Document, Mode, Tab } from "./types";
+import { useLayoutEffect, useRef } from "react";
+import type { DocId, Document, Tab } from "./types";
 import type { AppLanguage } from "../hooks/useAppPreferences";
 import { APP_TEXT } from "../i18n/uiText";
+import { Icon } from "../ui/Icon";
 import "./TabBar.scss";
 
 type Props = {
   tabs: Tab[];
   activeDocId: DocId;
   documents: Record<DocId, Document>;
-  mode: Mode;
   disabled: boolean;
   onSelect: (docId: DocId) => void;
   onNew: () => void;
@@ -15,75 +16,42 @@ type Props = {
   language: AppLanguage;
 };
 
-function getTabTitle(doc: Document | undefined, language: AppLanguage): string {
-  const labels = APP_TEXT[language].tabs;
-  if (!doc) return labels.missing;
-  const root = doc.nodes[doc.rootId];
-  const rootText = root?.text ?? "";
-  return rootText.trim() === "" ? labels.untitled : rootText;
-}
-
 export function TabBar({
-  tabs,
-  activeDocId,
-  documents,
-  mode,
-  disabled,
-  onSelect,
-  onNew,
-  onRequestClose,
-  language,
+  tabs, activeDocId, documents, disabled, onSelect, onNew, onRequestClose, language,
 }: Props) {
+  const activeTab = useRef<HTMLDivElement>(null);
+  const labels = APP_TEXT[language].tabs;
+  useLayoutEffect(() => {
+    activeTab.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeDocId]);
+
   return (
     <div className="tabBar">
       <div className="tabList" role="tablist" aria-label={language === "ja" ? "マインドマップのタブ" : "Mind map tabs"}>
-        {tabs.map((tab) => {
-          const isActive = tab.docId === activeDocId;
-          const title = getTabTitle(documents[tab.docId], language);
+        {tabs.map(({ docId }) => {
+          const isActive = docId === activeDocId;
+          const doc = documents[docId];
+          const title = doc ? doc.nodes[doc.rootId]?.text.trim() || labels.untitled : labels.missing;
           return (
-            <div key={tab.docId} className="tabItem">
-            <button
-              role="tab"
-              aria-selected={isActive}
-              className={"tab" + (isActive ? " tabActive" : "")}
-              onClick={() => {
-                if (disabled || mode === "insert") return;
-                onSelect(tab.docId);
-              }}
-              type="button"
-            >
-              {title}
-            </button>
-            {tabs.length > 1 ? (
-              <button
-                type="button"
-                className="tabClose"
-                aria-label={APP_TEXT[language].tabs.close}
-                title={APP_TEXT[language].tabs.close}
-                disabled={disabled || mode === "insert"}
-                onClick={() => onRequestClose(tab.docId)}
-              >
-                ×
+            <div key={docId} ref={isActive ? activeTab : null} className={"tabItem" + (isActive ? " tabActive" : "")}>
+              <button type="button" role="tab" className="tab" title={title}
+                aria-selected={isActive} disabled={disabled} onClick={() => onSelect(docId)}>
+                {title}
               </button>
-            ) : null}
+              {tabs.length > 1 && (
+                <button type="button" className="tabClose" title={labels.close}
+                  aria-label={labels.close} disabled={disabled} onClick={() => onRequestClose(docId)}>
+                  <Icon name="close" size={14} />
+                </button>
+              )}
             </div>
           );
         })}
       </div>
-      <div className="tabActions">
-        <button
-          className="tabNew"
-          aria-label={APP_TEXT[language].tabs.new}
-          title={APP_TEXT[language].tabs.new}
-          onClick={() => {
-            if (disabled || mode === "insert") return;
-            onNew();
-          }}
-          type="button"
-        >
-          +
-        </button>
-      </div>
+      <button className="tabNew" aria-label={labels.new} title={labels.new}
+        onClick={onNew} type="button" disabled={disabled}>
+        <Icon name="plus" />
+      </button>
     </div>
   );
 }
