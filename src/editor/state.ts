@@ -49,7 +49,7 @@ import {
   isDescendantOrSelf,
   sanitizeCollapsedNodeIds,
 } from "./domain/visibleTree";
-import { getNodeSize, getNodeSizes, sanitizeNodePositions } from "./layout";
+import { getDocumentNodeSize, getDocumentNodeSizes, getNodeSize, sanitizeNodePositions } from "./layout";
 
 export type EditorAppState = {
   workspace: Workspace;
@@ -745,7 +745,7 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
       const next = updateActiveDoc(state, (doc) => {
         if (!doc.nodes[action.nodeId]) return doc;
         if (doc.cursorId === action.nodeId) return doc;
-        return { ...doc, cursorId: action.nodeId };
+        return { ...doc, cursorId: action.nodeId, selection: { ...doc.selection, cardIds: [action.nodeId] } };
       });
       if (next === state) return state;
       return bumpSaveRevision(next);
@@ -767,6 +767,7 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
         (current) => ({
           ...current,
           cursorId: action.nodeId,
+          selection: { ...current.selection, cardIds: [action.nodeId] },
           collapsedNodeIds,
         }),
       );
@@ -780,7 +781,7 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
         const visibleDoc: Document = { ...doc, ...projection.state };
         const moved = moveCursor(visibleDoc, action.direction);
         if (moved.cursorId === doc.cursorId) return doc;
-        return { ...doc, cursorId: moved.cursorId };
+        return { ...doc, cursorId: moved.cursorId, selection: { ...doc.selection, cardIds: [moved.cursorId] } };
       });
       if (next === state) return state;
       return bumpSaveRevision(next);
@@ -1049,7 +1050,7 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
         const cursor = doc.nodes[doc.cursorId];
         if (!cursor) return doc;
         if (cursor.text === action.text) return doc;
-        const previousSize = getNodeSize(cursor);
+        const previousSize = getDocumentNodeSize(doc, cursor.id);
         const nextCursor = { ...cursor, text: action.text };
         const nodes = {
           ...doc.nodes,
@@ -1061,17 +1062,23 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
           cardSizes: { ...doc.cardSizes, [cursor.id]: getNodeSize(nextCursor) },
           selection: { ...doc.selection, lastEditedCardId: cursor.id },
         };
-        const nextSize = getNodeSize(nextCursor);
-        if (
-          nextSize.width <= previousSize.width &&
-          nextSize.height <= previousSize.height
-        ) {
+        const nextSize = getDocumentNodeSize(nextDoc, cursor.id);
+        if (nextSize.width === previousSize.width && nextSize.height === previousSize.height) {
           return nextDoc;
         }
         const nodePositions = sanitizeNodePositions(doc, doc.nodePositions);
-        const preferred = nodePositions[cursor.id];
-        if (!preferred) return { ...nextDoc, nodePositions };
-        const sizes = getNodeSizes(nodes);
+        const point = nodePositions[cursor.id];
+        if (!point) return { ...nextDoc, nodePositions };
+        // Keep the edge facing the parent fixed when a west or north branch grows.
+        const direction = doc.branchDirections[cursor.id];
+        const preferred = {
+          x: point.x + (direction?.includes("w") ? previousSize.width - nextSize.width : 0),
+          y: point.y + (direction?.includes("n") ? previousSize.height - nextSize.height : 0),
+        };
+        nodePositions[cursor.id] = preferred;
+        if (nextSize.width <= previousSize.width && nextSize.height <= previousSize.height) {
+          return { ...nextDoc, nodePositions };
+        }
         return {
           ...nextDoc,
           nodePositions: makeSpaceForNode(
@@ -1080,7 +1087,7 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
               nodePositions,
             },
             preferred,
-            sizes,
+            getDocumentNodeSizes(nextDoc),
             nextSize,
             collectProtectedNodeIds(doc, cursor.id),
           ),
@@ -1482,6 +1489,7 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
         (doc) => ({
           ...doc,
           ...cloneDocumentState(origin.snapshot),
+          selection: { cardIds: [origin.snapshot.cursorId], lastEditedCardId: origin.snapshot.cursorId },
         }),
       );
       return bumpSaveRevision(next);

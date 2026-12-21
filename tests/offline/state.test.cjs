@@ -648,3 +648,40 @@ test("Escape-style cancel restores the document before a new card edit", () => {
   assert.deepEqual(Object.keys(state.workspace.documents[docId].nodes), beforeIds);
   assert.equal(state.mode, "normal");
 });
+
+test("a new east branch starts on the visible centerline of the root", () => {
+  const { computeLayout } = require("../../.tmp-tests/src/editor/layout.js");
+  const state = editorReducer(makeReadyState(), { type: "addChildAndInsert" });
+  const doc = state.workspace.documents[state.workspace.activeDocId];
+  const layout = computeLayout(doc);
+  const centerY = id => layout.positions[id].y + layout.sizes[id].height / 2;
+  assert.equal(centerY(doc.cursorId), centerY(doc.rootId));
+  assert.equal(layout.positions[doc.cursorId].x - layout.positions[doc.rootId].x - layout.sizes[doc.rootId].width, 80);
+});
+
+test("growing a northwest branch keeps its near corner fixed and Escape restores selection", () => {
+  const { computeLayout } = require("../../.tmp-tests/src/editor/layout.js");
+  let state = makeReadyState();
+  const id = state.workspace.activeDocId;
+  const rootId = state.workspace.documents[id].rootId;
+  state = editorReducer(state, { type: "addChildInDirectionAndInsert", parentId: rootId, direction: "nw" });
+  const childId = state.workspace.documents[id].cursorId;
+  const corner = () => {
+    const { positions, sizes } = computeLayout(state.workspace.documents[id]);
+    return [positions[childId].x + sizes[childId].width, positions[childId].y + sizes[childId].height];
+  };
+  const before = corner();
+  state = editorReducer(state, { type: "setCursorText", text: "長い日本語の見出しを入力する\n2行目" });
+  assert.deepEqual(corner(), before);
+  state = editorReducer(state, { type: "cancelInsert" });
+  assert.deepEqual(state.workspace.documents[id].selection.cardIds, [rootId]);
+});
+
+test("keyboard navigation and search move the selection to their destination", () => {
+  let state = withTree(makeReadyState());
+  const id = state.workspace.activeDocId;
+  state = editorReducer(state, { type: "moveCursor", direction: "parent" });
+  assert.deepEqual(state.workspace.documents[id].selection.cardIds, ["root"]);
+  state = editorReducer(state, { type: "selectNodeReveal", nodeId: "a1" });
+  assert.deepEqual(state.workspace.documents[id].selection.cardIds, ["a1"]);
+});

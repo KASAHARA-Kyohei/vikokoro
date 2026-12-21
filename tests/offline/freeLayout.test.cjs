@@ -358,3 +358,15 @@ test("makeSpaceForNode cascades displacement into a lower branch", () => {
   assert.equal(next.c.y, 142);
   assert.deepEqual(next.root, doc.nodePositions.root);
 });
+
+test("fit bounds include sticky notes in the same canvas coordinates as cards", () => {
+  const doc = makeDoc();
+  doc.stickyNotes = { note: { id: "note", position: { x: -480, y: 900 }, text: "memo" } };
+  const { bounds, offset } = computeLayout(doc);
+  assert.deepEqual(bounds, {
+    x: offset.x - 480,
+    y: offset.y + 20,
+    width: 700 + 180 + 480,
+    height: 900 + STICKY_NOTE_HEIGHT - 20,
+  });
+});

@@ -1,5 +1,5 @@
 import type { BranchDirection, Document, Node, NodeId } from "../types";
-import { getNodeSize, getNodeSizes } from "../layout";
+import { getDocumentNodeSizes, getNodeSize, getNodeSizes } from "../layout";
 import {
   collectSubtreeNodeIds,
   directionalChildPosition,
@@ -114,7 +114,7 @@ export function reparentNode(doc: Document, direction: "left" | "right"): Docume
     const nextParentChildren = [...parent.childrenIds];
     nextParentChildren.splice(cursorIndex, 1);
     const nextPrevSiblingChildren = [...prevSibling.childrenIds, cursor.id];
-    const sizes = getNodeSizes(doc.nodes);
+    const sizes = getDocumentNodeSizes(doc);
     const branchDirection = inferBranchDirection(
       doc.nodePositions?.[prevSibling.id] ?? { x: 0, y: 0 },
       doc.nodePositions?.[cursor.id] ?? { x: 0, y: 0 },
@@ -146,7 +146,7 @@ export function reparentNode(doc: Document, direction: "left" | "right"): Docume
 
   const nextGrandParentChildren = [...grandParent.childrenIds];
   nextGrandParentChildren.splice(parentIndex + 1, 0, cursor.id);
-  const sizes = getNodeSizes(doc.nodes);
+  const sizes = getDocumentNodeSizes(doc);
   const branchDirection = inferBranchDirection(
     doc.nodePositions?.[grandParent.id] ?? { x: 0, y: 0 },
     doc.nodePositions?.[cursor.id] ?? { x: 0, y: 0 },
@@ -191,7 +191,7 @@ export function addChild(
   const nextCursorChildren = [...cursor.childrenIds, newId];
   const currentPositions = doc.nodePositions ?? {};
   const parentPoint = currentPositions[cursor.id] ?? { x: 0, y: 0 };
-  const sizes = getNodeSizes(doc.nodes);
+  const sizes = getDocumentNodeSizes(doc);
   const parentSize = sizes[cursor.id] ?? getNodeSize(cursor);
   const newNodeSize = getNodeSize(newNode);
   const preferred = directionalChildPosition(parentPoint, parentSize, newNodeSize, direction);
@@ -245,7 +245,7 @@ export function addSibling(doc: Document): { updated: Document; newNodeId: NodeI
   nextChildren.splice(index + 1, 0, newId);
   const currentPositions = doc.nodePositions ?? {};
   const parentPoint = currentPositions[parent.id] ?? { x: 0, y: 0 };
-  const sizes = getNodeSizes(doc.nodes);
+  const sizes = getDocumentNodeSizes(doc);
   const parentSize = sizes[parent.id] ?? getNodeSize(parent);
   const newNodeSize = getNodeSize(newNode);
   const preferred = directionalChildPosition(parentPoint, parentSize, newNodeSize, direction);
