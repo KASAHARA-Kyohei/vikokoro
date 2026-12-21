@@ -90,7 +90,9 @@ jobs:
           key: ${{ matrix.target }}
       - run: npm ci
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Build native installers
+        shell: bash
+        run: npm run tauri -- build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}"
 
       - uses: actions/upload-artifact@v4
         with:
