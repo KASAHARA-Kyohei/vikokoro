@@ -69,7 +69,7 @@ export type EditorAction =
   | { type: "setActiveDoc"; docId: DocId }
   | { type: "switchDocNext" }
   | { type: "switchDocPrev" }
-  | { type: "createDoc" }
+  | { type: "createDoc"; imported?: Document }
   | { type: "requestCloseActiveDoc" }
   | { type: "requestCloseDoc"; docId: DocId }
   | { type: "cancelCloseConfirm" }
@@ -549,12 +549,14 @@ export function editorReducer(state: EditorAppState, action: EditorAction): Edit
     }
     case "createDoc": {
       if (state.mode === "insert") return state;
-      const created = createInitialDocument("");
+      const created = action.imported
+        ? { docId: action.imported.id, doc: action.imported }
+        : createInitialDocument("");
       return bumpSaveRevision({
         ...state,
         focusRootId: null,
-        mode: "insert",
-        insertOrigin: { docId: created.docId, snapshot: cloneDocumentState(created.doc) },
+        mode: action.imported ? "normal" : "insert",
+        insertOrigin: action.imported ? null : { docId: created.docId, snapshot: cloneDocumentState(created.doc) },
         noteEditOrigin: null,
         stickyEditOrigin: null,
         workspace: {

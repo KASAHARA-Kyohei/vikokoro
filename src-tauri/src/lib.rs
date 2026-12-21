@@ -13,6 +13,28 @@ fn save_workspace(app: tauri::AppHandle, workspace: Workspace) -> Result<(), Str
     save_workspace_to_disk(&app, workspace)
 }
 
+#[tauri::command]
+async fn export_markdown(filename: String, contents: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = rfd::FileDialog::new()
+            .add_filter("Markdown", &["md"])
+            .set_file_name(filename)
+            .save_file();
+        if let Some(path) = path {
+            if !path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+            {
+                return Err("Expected .md extension".to_string());
+            }
+            std::fs::write(path, contents).map_err(|err| err.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -25,6 +47,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             greet,
+            export_markdown,
             load_workspace,
             save_workspace
         ])
