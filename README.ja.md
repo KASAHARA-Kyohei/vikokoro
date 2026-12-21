@@ -4,6 +4,20 @@ English: [README.md](README.md)
 
 vikokoroは、思いついたことを素早く書き、Vim風操作で移動・整理できるローカルファーストのマインドマップです。Tauri v2、React、TypeScriptで動作します。
 
+## ダウンロード
+
+[GitHub Releases](https://github.com/KASAHARA-Kyohei/vikokoro/releases) の最新バージョンで、環境に合うファイルを **Assets** から1つ選んでください。
+
+| 環境 | ファイル名の末尾 |
+| --- | --- |
+| macOS · Apple Silicon | `_aarch64.dmg` |
+| macOS · Intel | `_x64.dmg` |
+| Windows · x64 | `_x64-setup.exe` / `_x64_en-US.msi` |
+| Ubuntu / Debian · x64 | `_amd64.deb` |
+| Fedora · x64 | `.x86_64.rpm` |
+
+初回版は開発者証明書による署名・公証を行っていません。OS が警告を表示する場合があります。配布ファイルの SHA-256 は同梱の `SHA256SUMS.txt` で確認できます。 [リリース手順](docs/RELEASING.md)
+
 ## 主な機能
 
 - 任意ノードで `a` を押し、`q/w/e/a/d/z/x/c` から選ぶ8方向の枝作成
